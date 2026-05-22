@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sketch Smack</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: Arial, sans-serif;
+    }
+
+    body {
+      margin: 0;
+      background: #111827;
+      color: white;
+      overflow-x: hidden;
+    }
+
+    .screen {
+      display: none;
+      min-height: 100vh;
+      padding: 30px;
+    }
+
+    .active {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    h1 {
+      font-size: 3rem;
+      margin-bottom: 10px;
+    }
+
+    button {
+      background: #8b5cf6;
+      border: none;
+      color: white;
+      padding: 12px 24px;
+      border-radius: 12px;
+      font-size: 1rem;
+      cursor: pointer;
+      margin: 10px;
+      transition: 0.2s;
+    }
+
+    button:hover {
+      transform: scale(1.05);
+      background: #7c3aed;
+    }
+
+    input {
+      padding: 12px;
+      border-radius: 10px;
+      border: none;
+      margin: 10px;
+      width: 250px;
+      font-size: 1rem;
+    }
+
+    #canvas {
+      background: white;
+      border-radius: 16px;
+      cursor: crosshair;
+      touch-action: none;
+    }
+
+    .card {
+      background: #1f2937;
+      padding: 20px;
+      border-radius: 18px;
+      width: 90%;
+      max-width: 700px;
+      margin-top: 20px;
+      text-align: center;
+      box-shadow: 0 0 20px rgba(0,0,0,0.3);
+    }
+
+    .gallery {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 20px;
+      width: 100%;
+      margin-top: 20px;
+    }
+
+    .submission {
+      background: #1f2937;
+      padding: 16px;
+      border-radius: 16px;
+      text-align: center;
+    }
+
+    .submission img {
+      width: 100%;
+      border-radius: 10px;
+      background: white;
+    }
+
+    .scoreboard {
+      width: 100%;
+      max-width: 600px;
+    }
+
+    .score-row {
+      display: flex;
+      justify-content: space-between;
+      background: #1f2937;
+      padding: 14px;
+      margin: 8px 0;
+      border-radius: 10px;
+    }
+
+    .topbar {
+      display: flex;
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    .small {
+      font-size: 0.9rem;
+      opacity: 0.8;
+    }
+  </style>
+</head>
+<body>
+
+<div id="menu" class="screen active">
+  <h1>Sketch Smack</h1>
+  <p>Create ridiculous drawings and battle your friends.</p>
+
+  <div class="card">
+    <input id="playerName" placeholder="Enter your name" />
+    <br>
+    <button onclick="joinGame()">Join Game</button>
+    <button onclick="startRound()">Start Local Round</button>
+
+    <p class="small">
+      This is a local browser party-game prototype inspired by drawing battle games.
+    </p>
+  </div>
+</div>
+
+<div id="drawScreen" class="screen">
+  <h1>DRAW!</h1>
+  <div class="card">
+    <h2 id="prompt"></h2>
+
+    <canvas id="canvas" width="600" height="400"></canvas>
+
+    <div class="topbar">
+      <button onclick="clearCanvas()">Clear</button>
+      <button onclick="submitDrawing()">Submit Drawing</button>
+    </div>
+  </div>
+</div>
+
+<div id="voteScreen" class="screen">
+  <h1>Vote For The Funniest</h1>
+  <div id="gallery" class="gallery"></div>
+</div>
+
+<div id="scoreScreen" class="screen">
+  <h1>Scoreboard</h1>
+  <div id="scoreboard" class="scoreboard"></div>
+  <button onclick="nextRound()">Next Round</button>
+</div>
+
+<script>
+  const prompts = [
+    "The world's worst superhero",
+    "A dragon working at a fast food restaurant",
+    "The ultimate gamer snack",
+    "A cursed school mascot",
+    "A suspicious-looking wizard",
+    "An angry potato boss fight",
+    "A raccoon running for president",
+    "The final boss of homework"
+  ];
+
+  let players = [];
+  let submissions = [];
+  let scores = {};
+  let currentPrompt = "";
+
+  const canvas = document.getElementById("canvas");
+  const ctx = canvas.getContext("2d");
+
+  let drawing = false;
+
+  ctx.fillStyle = "white";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.lineWidth = 5;
+  ctx.lineCap = "round";
+
+  canvas.addEventListener("mousedown", startDraw);
+  canvas.addEventListener("mouseup", stopDraw);
+  canvas.addEventListener("mousemove", draw);
+
+  canvas.addEventListener("touchstart", startDrawTouch);
+  canvas.addEventListener("touchend", stopDraw);
+  canvas.addEventListener("touchmove", drawTouch);
+
+  function showScreen(id) {
+    document.querySelectorAll(".screen").forEach(screen => {
+      screen.classList.remove("active");
+    });
+
+    document.getElementById(id).classList.add("active");
+  }
+
+  function joinGame() {
+    const name = document.getElementById("playerName").value.trim();
+
+    if (!name) {
+      alert("Enter a name.");
+      return;
+    }
+
+    if (!players.includes(name)) {
+      players.push(name);
+      scores[name] = 0;
+      alert(name + " joined!");
+    }
+  }
+
+  function startRound() {
+    currentPrompt = prompts[Math.floor(Math.random() * prompts.length)];
+    document.getElementById("prompt").textContent = currentPrompt;
+
+    clearCanvas();
+    showScreen("drawScreen");
+  }
+
+  function clearCanvas() {
+    ctx.fillStyle = "white";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+
+  function startDraw(e) {
+    drawing = true;
+    draw(e);
+  }
+
+  function stopDraw() {
+    drawing = false;
+    ctx.beginPath();
+  }
+
+  function draw(e) {
+    if (!drawing) return;
+
+    ctx.strokeStyle = "black";
+
+    ctx.lineTo(e.offsetX, e.offsetY);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(e.offsetX, e.offsetY);
+  }
+
+  function startDrawTouch(e) {
+    drawing = true;
+    drawTouch(e);
+  }
+
+  function drawTouch(e) {
+    e.preventDefault();
+
+    if (!drawing) return;
+
+    const rect = canvas.getBoundingClientRect();
+    const touch = e.touches[0];
+
+    const x = touch.clientX - rect.left;
+    const y = touch.clientY - rect.top;
+
+    ctx.lineTo(x, y);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+  }
+
+  function submitDrawing() {
+    const name = document.getElementById("playerName").value || "Player";
+
+    submissions.push({
+      name,
+      image: canvas.toDataURL()
+    });
+
+    renderVoting();
+  }
+
+  function renderVoting() {
+    showScreen("voteScreen");
+
+    const gallery = document.getElementById("gallery");
+    gallery.innerHTML = "";
+
+    submissions.forEach((submission, index) => {
+      const div = document.createElement("div");
+      div.className = "submission";
+
+      div.innerHTML = `
+        <img src="${submission.image}">
+        <h3>${submission.name}</h3>
+        <button onclick="vote(${index})">Vote</button>
+      `;
+
+      gallery.appendChild(div);
+    });
+  }
+
+  function vote(index) {
+    const player = submissions[index].name;
+
+    scores[player] += 100;
+
+    renderScores();
+  }
+
+  function renderScores() {
+    showScreen("scoreScreen");
+
+    const board = document.getElementById("scoreboard");
+    board.innerHTML = "";
+
+    Object.entries(scores)
+      .sort((a, b) => b[1] - a[1])
+      .forEach(([name, score]) => {
+        const row = document.createElement("div");
+        row.className = "score-row";
+
+        row.innerHTML = `
+          <span>${name}</span>
+          <strong>${score}</strong>
+        `;
+
+        board.appendChild(row);
+      });
+  }
+
+  function nextRound() {
+    submissions = [];
+    startRound();
+  }
+</script>
+
+</body>
+</html>
